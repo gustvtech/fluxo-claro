@@ -1,0 +1,24 @@
+{
+  "name": "fluxo-claro",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Controle financeiro para pequenas empresas",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "workspaces": ["apps/api", "apps/web"],
+  "scripts": {
+    "dev": "npm run dev --workspace=@fluxo-claro/web",
+    "dev:api": "npm run start:dev --workspace=@fluxo-claro/api",
+    "build": "npm run build --workspace=@fluxo-claro/api && npm run build --workspace=@fluxo-claro/web",
+    "lint": "eslint .",
+    "test": "npm run test --workspace=@fluxo-claro/api && npm run test --workspace=@fluxo-claro/web",
+    "typecheck": "npm run typecheck --workspace=@fluxo-claro/api && npm run typecheck --workspace=@fluxo-claro/web"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.0.0",
+    "globals": "^16.0.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.0.0"
+  }
+}
