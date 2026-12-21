@@ -29,13 +29,46 @@ O FluxoClaro centraliza as contas a pagar e a receber, mostra o fluxo de caixa p
 | Frontend | React + TypeScript + Vite |
 | Backend | NestJS (Node.js + TypeScript) |
 | Banco de dados | PostgreSQL |
-| Testes | Jest (unitários e integração) |
+| Testes | Vitest (unitários) |
 | CI | GitHub Actions |
 | Infra local | Docker Compose |
 
 ## Como rodar
 
-> O código ainda está sendo construído. Quando o MVP estiver pronto, esta seção terá o passo a passo completo. A meta é: `docker compose up` sobe banco e API; `npm run dev` sobe o frontend.
+Pré-requisitos: Node.js 22+ e Docker com Compose.
+
+```bash
+npm install          # instala as dependências dos workspaces (api + web)
+docker compose up    # sobe PostgreSQL (5432) e a API (http://localhost:3000)
+npm run dev          # em outro terminal: frontend em http://127.0.0.1:5173
+```
+
+- Health check da API: `GET http://localhost:3000/api/health`
+- O frontend faz proxy de `/api` para a API local durante o desenvolvimento.
+- Sem Docker, dá para rodar só a API com `npm run dev:api` (o endpoint de
+  health não depende do banco; as rotas de negócio virão nas próximas fases).
+- Variáveis locais opcionais estão em `.env.example` (valores só de
+  desenvolvimento; nunca use em produção).
+
+## Estrutura
+
+```
+apps/
+  api/   # NestJS — API REST (prefixo /api)
+  web/   # React + Vite + TypeScript
+docker-compose.yml
+```
+
+## Scripts (na raiz)
+
+| Comando | O que faz |
+| --- | --- |
+| `npm run dev` | Frontend em modo desenvolvimento |
+| `npm run dev:api` | API em modo desenvolvimento (watch) |
+| `npm run build` | Build de produção da API e do frontend |
+| `npm run lint` | ESLint em todo o monorepo |
+| `npm test` | Testes unitários da API e do frontend |
+| `npm run typecheck` | Checagem de tipos (TypeScript) |
 
 ## Roadmap
 
