@@ -1,0 +1,22 @@
+# Roadmap — FluxoClaro
+
+## Fase 0 — Fundação
+- [x] Definir problema, escopo e arquitetura inicial
+- [ ] Scaffold do monorepo (api + web) com Docker Compose
+- [ ] CI no GitHub Actions (lint, testes, build)
+
+## Fase 1 — MVP financeiro
+- [ ] Modelo de dados e migrations (empresas, usuários, contas, categorias)
+- [ ] CRUD de contas a pagar/receber com baixa e histórico
+- [ ] Tela de fluxo de caixa com projeção 30/60/90 dias
+- [ ] Autenticação JWT com refresh token
+
+## Fase 2 — Alertas e importação
+- [ ] Alertas de vencimento e atraso (e-mail)
+- [ ] Importação CSV com prévia e deduplicação
+- [ ] Relatórios por categoria/período com exportação CSV
+
+## Fase 3 — Polimento
+- [ ] Testes de integração da API e testes de componentes
+- [ ] Deploy de demonstração com dados fictícios
+- [ ] Documentação de uso com capturas de tela
