@@ -3,7 +3,7 @@
 ## Fase 0 — Fundação
 - [x] Definir problema, escopo e arquitetura inicial
 - [x] Scaffold do monorepo (api + web) com Docker Compose
-- [ ] CI no GitHub Actions (lint, testes, build)
+- [x] CI no GitHub Actions (lint, testes, build)
 
 ## Fase 1 — MVP financeiro
 - [ ] Modelo de dados e migrations (empresas, usuários, contas, categorias)

@@ -2,6 +2,8 @@
 
 > Controle financeiro simples e direto para pequenas empresas que ainda organizam contas a pagar e receber em planilhas soltas.
 
+[![CI](https://github.com/gustvtech/fluxo-claro/actions/workflows/ci.yml/badge.svg)](https://github.com/gustvtech/fluxo-claro/actions/workflows/ci.yml)
+
 **Status:** 🚧 Em desenvolvimento
 
 ## O problema
