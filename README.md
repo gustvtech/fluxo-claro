@@ -16,8 +16,8 @@ O FluxoClaro centraliza as contas a pagar e a receber, mostra o fluxo de caixa p
 
 ## Funcionalidades planejadas
 
-- [ ] Cadastro de contas a pagar e a receber (valor, vencimento, categoria, contraparte)
-- [ ] Baixa de pagamentos e recebimentos com histórico
+- [x] Cadastro de contas a pagar e a receber (valor, vencimento, categoria, contraparte)
+- [x] Baixa de pagamentos e recebimentos (total ou parcial) com histórico
 - [ ] Fluxo de caixa: saldo atual e projeção dos próximos 30/60/90 dias
 - [ ] Alertas de vencimento próximo e de contas atrasadas
 - [ ] Importação de lançamentos via CSV (extrato bancário e planilhas)
@@ -46,6 +46,12 @@ npm run dev          # em outro terminal: frontend em http://127.0.0.1:5173
 ```
 
 - Health check da API: `GET http://localhost:3000/api/health`
+- Contas a pagar/receber: `POST/GET/PATCH/DELETE /api/accounts` (listagem
+  filtrável por `kind`, `status`, `from` e `to`), baixa em
+  `POST /api/accounts/:id/settlements` (`amountCents`, `paidAt` opcional,
+  `recordedBy`) e resumo em `GET /api/accounts/summary`. Valores sempre em
+  centavos. Nesta etapa o armazenamento é em memória; a persistência no
+  PostgreSQL entra na etapa de modelo de dados/migrations do roadmap.
 - O frontend faz proxy de `/api` para a API local durante o desenvolvimento.
 - Sem Docker, dá para rodar só a API com `npm run dev:api` (o endpoint de
   health não depende do banco; as rotas de negócio virão nas próximas fases).

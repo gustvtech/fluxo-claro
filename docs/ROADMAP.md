@@ -7,7 +7,7 @@
 
 ## Fase 1 — MVP financeiro
 - [ ] Modelo de dados e migrations (empresas, usuários, contas, categorias)
-- [ ] CRUD de contas a pagar/receber com baixa e histórico
+- [x] CRUD de contas a pagar/receber com baixa e histórico (armazenamento em memória; persistência junto das migrations)
 - [ ] Tela de fluxo de caixa com projeção 30/60/90 dias
 - [ ] Autenticação JWT com refresh token
 
