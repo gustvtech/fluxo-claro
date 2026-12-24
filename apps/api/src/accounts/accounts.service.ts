@@ -70,7 +70,37 @@ export interface AccountsSummary {
   projectedNetCents: number;
 }
 
+export interface CashFlowPeriod {
+  days: number;
+  /** Último dia considerado (AAAA-MM-DD), inclusive. */
+  until: string;
+  /** Saldo em aberto a receber com vencimento até `until` (inclui atrasadas). */
+  inflowCents: number;
+  /** Saldo em aberto a pagar com vencimento até `until` (inclui atrasadas). */
+  outflowCents: number;
+  netCents: number;
+  /** Saldo atual realizado + entradas previstas - saídas previstas. */
+  projectedBalanceCents: number;
+}
+
+export interface CashFlowProjection {
+  referenceDate: string;
+  /** Realizado: recebimentos baixados menos pagamentos baixados. */
+  currentBalanceCents: number;
+  overdueReceivableCents: number;
+  overduePayableCents: number;
+  /** Contas vencidas e ainda em aberto, da mais antiga para a mais recente. */
+  overdueEntries: AccountEntryView[];
+  periods: CashFlowPeriod[];
+}
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 
 function requireText(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim() === '') {
@@ -239,6 +269,64 @@ export class AccountsService {
       payableSettledCents: payableSettled,
       netSettledCents: netSettled,
       projectedNetCents: netSettled + receivableOpen - payableOpen,
+    };
+  }
+
+  /**
+   * Projeção de fluxo de caixa por horizonte (padrão 30/60/90 dias).
+   * Contas atrasadas entram em todos os horizontes: já venceram, então
+   * afetam o caixa imediato. Baixas parciais contam só pelo saldo restante.
+   */
+  cashFlow(
+    days: number[] = [30, 60, 90],
+    referenceDate: string = new Date().toISOString().slice(0, 10),
+  ): CashFlowProjection {
+    const reference = requireDate(referenceDate, 'referenceDate');
+    if (
+      days.length === 0 ||
+      days.some((d) => !Number.isInteger(d) || d < 1 || d > 365)
+    ) {
+      throw new BadRequestException(
+        'days deve listar horizontes inteiros entre 1 e 365',
+      );
+    }
+    const horizons = [...new Set(days)].sort((a, b) => a - b);
+    const views = [...this.entries.values()].map((entry) => this.view(entry));
+    const currentBalanceCents = this.summary().netSettledCents;
+    const overdueEntries = views
+      .filter((entry) => entry.remainingCents > 0 && entry.dueDate < reference)
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    const sumRemaining = (
+      entries: AccountEntryView[],
+      kind: EntryKind,
+    ): number =>
+      entries
+        .filter((entry) => entry.kind === kind)
+        .reduce((sum, entry) => sum + entry.remainingCents, 0);
+
+    return {
+      referenceDate: reference,
+      currentBalanceCents,
+      overdueReceivableCents: sumRemaining(overdueEntries, 'receivable'),
+      overduePayableCents: sumRemaining(overdueEntries, 'payable'),
+      overdueEntries,
+      periods: horizons.map((horizon) => {
+        const until = addDays(reference, horizon);
+        const due = views.filter(
+          (entry) => entry.remainingCents > 0 && entry.dueDate <= until,
+        );
+        const inflowCents = sumRemaining(due, 'receivable');
+        const outflowCents = sumRemaining(due, 'payable');
+        return {
+          days: horizon,
+          until,
+          inflowCents,
+          outflowCents,
+          netCents: inflowCents - outflowCents,
+          projectedBalanceCents:
+            currentBalanceCents + inflowCents - outflowCents,
+        };
+      }),
     };
   }
 

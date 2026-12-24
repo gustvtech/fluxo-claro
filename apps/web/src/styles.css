@@ -40,3 +40,45 @@ code {
   border-radius: 4px;
   padding: 0.1rem 0.35rem;
 }
+
+strong[data-state='online'] {
+  color: #7ee2a8;
+}
+
+strong[data-state='offline'] {
+  color: #ff9d9d;
+}
+
+.projection {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+}
+
+.projection th,
+.projection td {
+  text-align: left;
+  padding: 0.5rem 0.5rem 0.5rem 0;
+  border-bottom: 1px solid #3d265c;
+}
+
+.inflow {
+  color: #7ee2a8;
+}
+
+.outflow {
+  color: #ff9d9d;
+}
+
+.overdue {
+  background: #3a1626;
+  border: 1px solid #8a2f4b;
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  margin-top: 1rem;
+}
+
+.overdue h3 {
+  margin-top: 0;
+  color: #ffb3c2;
+}
