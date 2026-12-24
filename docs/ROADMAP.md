@@ -8,7 +8,7 @@
 ## Fase 1 — MVP financeiro
 - [ ] Modelo de dados e migrations (empresas, usuários, contas, categorias)
 - [x] CRUD de contas a pagar/receber com baixa e histórico (armazenamento em memória; persistência junto das migrations)
-- [ ] Tela de fluxo de caixa com projeção 30/60/90 dias
+- [x] Tela de fluxo de caixa com projeção 30/60/90 dias (endpoint `GET /api/accounts/cash-flow`, atrasadas destacadas)
 - [ ] Autenticação JWT com refresh token
 
 ## Fase 2 — Alertas e importação

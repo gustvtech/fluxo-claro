@@ -127,4 +127,41 @@ describe('AccountsService', () => {
       /AAAA-MM-DD/,
     );
   });
+
+  it('projeta fluxo de caixa em 30/60/90 dias com atrasadas em todos os horizontes', () => {
+    const service = new AccountsService();
+    const ref = '2027-01-01';
+    // Realizado: +R$ 1.000,00 recebidos.
+    const received = service.create({ ...base, kind: 'receivable', amountCents: 100_000, dueDate: '2026-12-20' });
+    service.settle(received.id, { amountCents: 100_000, recordedBy: 'maria' });
+    // Atrasada a pagar: R$ 200,00 (entra em todos os horizontes).
+    service.create({ ...base, amountCents: 20_000, dueDate: '2026-12-28' });
+    // A receber em 15 dias, com baixa parcial: restam R$ 300,00.
+    const soon = service.create({ ...base, kind: 'receivable', amountCents: 40_000, dueDate: '2027-01-16' });
+    service.settle(soon.id, { amountCents: 10_000, recordedBy: 'maria' });
+    // A pagar em 45 dias: só entra a partir de 60.
+    service.create({ ...base, amountCents: 50_000, dueDate: '2027-02-15' });
+    // A receber em 120 dias: fora dos três horizontes.
+    service.create({ ...base, kind: 'receivable', amountCents: 90_000, dueDate: '2027-05-01' });
+
+    const projection = service.cashFlow([90, 30, 60, 30], ref);
+    expect(projection.referenceDate).toBe(ref);
+    expect(projection.currentBalanceCents).toBe(110_000);
+    expect(projection.overduePayableCents).toBe(20_000);
+    expect(projection.overdueReceivableCents).toBe(0);
+    expect(projection.overdueEntries).toHaveLength(1);
+    expect(projection.periods).toEqual([
+      { days: 30, until: '2027-01-31', inflowCents: 30_000, outflowCents: 20_000, netCents: 10_000, projectedBalanceCents: 120_000 },
+      { days: 60, until: '2027-03-02', inflowCents: 30_000, outflowCents: 70_000, netCents: -40_000, projectedBalanceCents: 70_000 },
+      { days: 90, until: '2027-04-01', inflowCents: 30_000, outflowCents: 70_000, netCents: -40_000, projectedBalanceCents: 70_000 },
+    ]);
+  });
+
+  it('rejeita horizonte inválido na projeção', () => {
+    const service = new AccountsService();
+    expect(() => service.cashFlow([])).toThrow(/days/);
+    expect(() => service.cashFlow([0])).toThrow(/days/);
+    expect(() => service.cashFlow([30.5])).toThrow(/days/);
+    expect(() => service.cashFlow([30], '01/01/2027')).toThrow(/AAAA-MM-DD/);
+  });
 });

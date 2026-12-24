@@ -14,6 +14,7 @@ import {
   AccountsService,
   type AccountEntryView,
   type AccountsSummary,
+  type CashFlowProjection,
   type CreateEntryInput,
   type EntryKind,
   type EntryStatus,
@@ -45,6 +46,14 @@ export class AccountsController {
   @Get('summary')
   summary(): AccountsSummary {
     return this.accounts.summary();
+  }
+
+  @Get('cash-flow')
+  cashFlow(@Query('days') days?: string): CashFlowProjection {
+    if (days === undefined) return this.accounts.cashFlow();
+    return this.accounts.cashFlow(
+      days.split(',').map((part) => Number(part.trim())),
+    );
   }
 
   @Get(':id')

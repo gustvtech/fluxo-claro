@@ -18,7 +18,7 @@ O FluxoClaro centraliza as contas a pagar e a receber, mostra o fluxo de caixa p
 
 - [x] Cadastro de contas a pagar e a receber (valor, vencimento, categoria, contraparte)
 - [x] Baixa de pagamentos e recebimentos (total ou parcial) com histórico
-- [ ] Fluxo de caixa: saldo atual e projeção dos próximos 30/60/90 dias
+- [x] Fluxo de caixa: saldo atual e projeção dos próximos 30/60/90 dias (com contas atrasadas destacadas)
 - [ ] Alertas de vencimento próximo e de contas atrasadas
 - [ ] Importação de lançamentos via CSV (extrato bancário e planilhas)
 - [ ] Relatórios por categoria e por período, com exportação
@@ -49,7 +49,13 @@ npm run dev          # em outro terminal: frontend em http://127.0.0.1:5173
 - Contas a pagar/receber: `POST/GET/PATCH/DELETE /api/accounts` (listagem
   filtrável por `kind`, `status`, `from` e `to`), baixa em
   `POST /api/accounts/:id/settlements` (`amountCents`, `paidAt` opcional,
-  `recordedBy`) e resumo em `GET /api/accounts/summary`. Valores sempre em
+  `recordedBy`), resumo em `GET /api/accounts/summary` e projeção de fluxo
+  de caixa em `GET /api/accounts/cash-flow` (horizontes padrão 30/60/90 dias;
+  `?days=30,60` para outros, entre 1 e 365). A projeção parte do saldo
+  realizado, soma entradas e subtrai saídas previstas por horizonte — contas
+  atrasadas entram em todos, pois afetam o caixa imediato — e lista as
+  atrasadas em aberto. A tela inicial do frontend mostra saldo atual, a
+  tabela de projeção e o destaque de atrasadas. Valores sempre em
   centavos. Nesta etapa o armazenamento é em memória; a persistência no
   PostgreSQL entra na etapa de modelo de dados/migrations do roadmap.
 - O frontend faz proxy de `/api` para a API local durante o desenvolvimento.
