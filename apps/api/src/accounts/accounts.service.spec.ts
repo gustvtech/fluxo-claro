@@ -11,25 +11,25 @@ const base: CreateEntryInput = {
 };
 
 describe('AccountsService', () => {
-  it('cria conta em aberto com saldo integral', () => {
+  it('cria conta em aberto com saldo integral', async () => {
     const service = new AccountsService();
-    const entry = service.create(base);
+    const entry = await service.create(base);
     expect(entry.status).toBe('open');
     expect(entry.paidCents).toBe(0);
     expect(entry.remainingCents).toBe(150_000);
   });
 
-  it('marca conta vencida e sem baixa como overdue', () => {
+  it('marca conta vencida e sem baixa como overdue', async () => {
     const service = new AccountsService();
-    const entry = service.create({ ...base, dueDate: '2020-01-10' });
+    const entry = await service.create({ ...base, dueDate: '2020-01-10' });
     expect(entry.status).toBe('overdue');
   });
 
-  it('baixa parcial registra data, valor e usuário; baixa total fecha a conta', () => {
+  it('baixa parcial registra data, valor e usuário; baixa total fecha a conta', async () => {
     const service = new AccountsService();
-    const entry = service.create(base);
+    const entry = await service.create(base);
 
-    const partial = service.settle(entry.id, {
+    const partial = await service.settle(entry.id, {
       amountCents: 50_000,
       paidAt: '2026-12-23T12:00:00Z',
       recordedBy: 'maria',
@@ -44,7 +44,7 @@ describe('AccountsService', () => {
       }),
     ]);
 
-    const done = service.settle(entry.id, {
+    const done = await service.settle(entry.id, {
       amountCents: 100_000,
       recordedBy: 'maria',
     });
@@ -53,62 +53,66 @@ describe('AccountsService', () => {
     expect(done.settlements).toHaveLength(2);
   });
 
-  it('rejeita baixa acima do saldo e baixa em conta já quitada', () => {
+  it('rejeita baixa acima do saldo e baixa em conta já quitada', async () => {
     const service = new AccountsService();
-    const entry = service.create(base);
-    expect(() =>
+    const entry = await service.create(base);
+    await expect(
       service.settle(entry.id, { amountCents: 150_001, recordedBy: 'maria' }),
-    ).toThrow(/excede o saldo/);
+    ).rejects.toThrow(/excede o saldo/);
 
-    service.settle(entry.id, { amountCents: 150_000, recordedBy: 'maria' });
-    expect(() =>
+    await service.settle(entry.id, { amountCents: 150_000, recordedBy: 'maria' });
+    await expect(
       service.settle(entry.id, { amountCents: 1, recordedBy: 'maria' }),
-    ).toThrow(/totalmente baixada/);
+    ).rejects.toThrow(/totalmente baixada/);
   });
 
-  it('não exclui conta com baixa e não reduz valor abaixo do baixado', () => {
+  it('não exclui conta com baixa e não reduz valor abaixo do baixado', async () => {
     const service = new AccountsService();
-    const entry = service.create(base);
-    service.settle(entry.id, { amountCents: 10_000, recordedBy: 'maria' });
-    expect(() => service.remove(entry.id)).toThrow(/histórico auditável/);
-    expect(() => service.update(entry.id, { amountCents: 9_999 })).toThrow(
+    const entry = await service.create(base);
+    await service.settle(entry.id, { amountCents: 10_000, recordedBy: 'maria' });
+    await expect(
+      service.remove(entry.id),
+    ).rejects.toThrow(/histórico auditável/);
+    await expect(
+      service.update(entry.id, { amountCents: 9_999 }),
+    ).rejects.toThrow(
       /abaixo do total já baixado/,
     );
   });
 
-  it('filtra por tipo, status e período de vencimento', () => {
+  it('filtra por tipo, status e período de vencimento', async () => {
     const service = new AccountsService();
-    service.create(base);
-    service.create({
+    await service.create(base);
+    await service.create({
       ...base,
       kind: 'receivable',
       description: 'Venda a prazo',
       dueDate: '2999-02-01',
     });
-    service.create({ ...base, description: 'Vencida', dueDate: '2020-05-01' });
+    await service.create({ ...base, description: 'Vencida', dueDate: '2020-05-01' });
 
-    expect(service.list({ kind: 'receivable' })).toHaveLength(1);
-    expect(service.list({ status: 'overdue' })).toHaveLength(1);
+    expect(await service.list({ kind: 'receivable' })).toHaveLength(1);
+    expect(await service.list({ status: 'overdue' })).toHaveLength(1);
     expect(
-      service.list({ from: '2999-01-01', to: '2999-01-31' }),
+      await service.list({ from: '2999-01-01', to: '2999-01-31' }),
     ).toHaveLength(1);
   });
 
-  it('resume saldo realizado e projetado em centavos', () => {
+  it('resume saldo realizado e projetado em centavos', async () => {
     const service = new AccountsService();
-    const receivable = service.create({
+    const receivable = await service.create({
       ...base,
       kind: 'receivable',
       amountCents: 200_000,
     });
-    const payable = service.create(base);
-    service.settle(receivable.id, {
+    const payable = await service.create(base);
+    await service.settle(receivable.id, {
       amountCents: 200_000,
       recordedBy: 'maria',
     });
-    service.settle(payable.id, { amountCents: 50_000, recordedBy: 'maria' });
+    await service.settle(payable.id, { amountCents: 50_000, recordedBy: 'maria' });
 
-    expect(service.summary()).toEqual({
+    expect(await service.summary()).toEqual({
       receivableOpenCents: 0,
       payableOpenCents: 100_000,
       receivableSettledCents: 200_000,
@@ -118,33 +122,37 @@ describe('AccountsService', () => {
     });
   });
 
-  it('valida valor positivo em centavos e data de vencimento', () => {
+  it('valida valor positivo em centavos e data de vencimento', async () => {
     const service = new AccountsService();
-    expect(() => service.create({ ...base, amountCents: 10.5 })).toThrow(
+    await expect(
+      service.create({ ...base, amountCents: 10.5 }),
+    ).rejects.toThrow(
       /centavos/,
     );
-    expect(() => service.create({ ...base, dueDate: '10/01/2999' })).toThrow(
+    await expect(
+      service.create({ ...base, dueDate: '10/01/2999' }),
+    ).rejects.toThrow(
       /AAAA-MM-DD/,
     );
   });
 
-  it('projeta fluxo de caixa em 30/60/90 dias com atrasadas em todos os horizontes', () => {
+  it('projeta fluxo de caixa em 30/60/90 dias com atrasadas em todos os horizontes', async () => {
     const service = new AccountsService();
     const ref = '2027-01-01';
     // Realizado: +R$ 1.000,00 recebidos.
-    const received = service.create({ ...base, kind: 'receivable', amountCents: 100_000, dueDate: '2026-12-20' });
-    service.settle(received.id, { amountCents: 100_000, recordedBy: 'maria' });
+    const received = await service.create({ ...base, kind: 'receivable', amountCents: 100_000, dueDate: '2026-12-20' });
+    await service.settle(received.id, { amountCents: 100_000, recordedBy: 'maria' });
     // Atrasada a pagar: R$ 200,00 (entra em todos os horizontes).
-    service.create({ ...base, amountCents: 20_000, dueDate: '2026-12-28' });
+    await service.create({ ...base, amountCents: 20_000, dueDate: '2026-12-28' });
     // A receber em 15 dias, com baixa parcial: restam R$ 300,00.
-    const soon = service.create({ ...base, kind: 'receivable', amountCents: 40_000, dueDate: '2027-01-16' });
-    service.settle(soon.id, { amountCents: 10_000, recordedBy: 'maria' });
+    const soon = await service.create({ ...base, kind: 'receivable', amountCents: 40_000, dueDate: '2027-01-16' });
+    await service.settle(soon.id, { amountCents: 10_000, recordedBy: 'maria' });
     // A pagar em 45 dias: só entra a partir de 60.
-    service.create({ ...base, amountCents: 50_000, dueDate: '2027-02-15' });
+    await service.create({ ...base, amountCents: 50_000, dueDate: '2027-02-15' });
     // A receber em 120 dias: fora dos três horizontes.
-    service.create({ ...base, kind: 'receivable', amountCents: 90_000, dueDate: '2027-05-01' });
+    await service.create({ ...base, kind: 'receivable', amountCents: 90_000, dueDate: '2027-05-01' });
 
-    const projection = service.cashFlow([90, 30, 60, 30], ref);
+    const projection = await service.cashFlow([90, 30, 60, 30], ref);
     expect(projection.referenceDate).toBe(ref);
     expect(projection.currentBalanceCents).toBe(110_000);
     expect(projection.overduePayableCents).toBe(20_000);
@@ -157,11 +165,19 @@ describe('AccountsService', () => {
     ]);
   });
 
-  it('rejeita horizonte inválido na projeção', () => {
+  it('rejeita horizonte inválido na projeção', async () => {
     const service = new AccountsService();
-    expect(() => service.cashFlow([])).toThrow(/days/);
-    expect(() => service.cashFlow([0])).toThrow(/days/);
-    expect(() => service.cashFlow([30.5])).toThrow(/days/);
-    expect(() => service.cashFlow([30], '01/01/2027')).toThrow(/AAAA-MM-DD/);
+    await expect(
+      service.cashFlow([]),
+    ).rejects.toThrow(/days/);
+    await expect(
+      service.cashFlow([0]),
+    ).rejects.toThrow(/days/);
+    await expect(
+      service.cashFlow([30.5]),
+    ).rejects.toThrow(/days/);
+    await expect(
+      service.cashFlow([30], '01/01/2027'),
+    ).rejects.toThrow(/AAAA-MM-DD/);
   });
 });

@@ -1,98 +1,43 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import {
+  ACCOUNTS_REPOSITORY,
+  InMemoryAccountsRepository,
+  type AccountsRepository,
+} from './accounts.repository';
+import type {
+  AccountEntry,
+  AccountEntryView,
+  AccountsSummary,
+  CashFlowProjection,
+  CreateEntryInput,
+  EntryKind,
+  EntryStatus,
+  ListFilters,
+  SettleInput,
+  UpdateEntryInput,
+} from './accounts.types';
 
-export type EntryKind = 'payable' | 'receivable';
-export type EntryStatus = 'open' | 'partially_paid' | 'paid' | 'overdue';
-
-export interface Settlement {
-  id: string;
-  amountCents: number;
-  paidAt: string;
-  recordedBy: string;
-}
-
-export interface AccountEntry {
-  id: string;
-  kind: EntryKind;
-  description: string;
-  counterparty: string;
-  category: string;
-  amountCents: number;
-  dueDate: string;
-  settlements: Settlement[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AccountEntryView extends AccountEntry {
-  paidCents: number;
-  remainingCents: number;
-  status: EntryStatus;
-}
-
-export interface CreateEntryInput {
-  kind: EntryKind;
-  description: string;
-  counterparty: string;
-  category: string;
-  amountCents: number;
-  dueDate: string;
-}
-
-export type UpdateEntryInput = Partial<Omit<CreateEntryInput, 'kind'>>;
-
-export interface SettleInput {
-  amountCents: number;
-  paidAt?: string;
-  recordedBy: string;
-}
-
-export interface ListFilters {
-  kind?: EntryKind;
-  status?: EntryStatus;
-  from?: string;
-  to?: string;
-}
-
-export interface AccountsSummary {
-  receivableOpenCents: number;
-  payableOpenCents: number;
-  receivableSettledCents: number;
-  payableSettledCents: number;
-  /** Realizado: recebimentos baixados menos pagamentos baixados. */
-  netSettledCents: number;
-  /** Projetado: realizado + a receber em aberto - a pagar em aberto. */
-  projectedNetCents: number;
-}
-
-export interface CashFlowPeriod {
-  days: number;
-  /** Último dia considerado (AAAA-MM-DD), inclusive. */
-  until: string;
-  /** Saldo em aberto a receber com vencimento até `until` (inclui atrasadas). */
-  inflowCents: number;
-  /** Saldo em aberto a pagar com vencimento até `until` (inclui atrasadas). */
-  outflowCents: number;
-  netCents: number;
-  /** Saldo atual realizado + entradas previstas - saídas previstas. */
-  projectedBalanceCents: number;
-}
-
-export interface CashFlowProjection {
-  referenceDate: string;
-  /** Realizado: recebimentos baixados menos pagamentos baixados. */
-  currentBalanceCents: number;
-  overdueReceivableCents: number;
-  overduePayableCents: number;
-  /** Contas vencidas e ainda em aberto, da mais antiga para a mais recente. */
-  overdueEntries: AccountEntryView[];
-  periods: CashFlowPeriod[];
-}
+export type {
+  AccountEntry,
+  AccountEntryView,
+  AccountsSummary,
+  CashFlowPeriod,
+  CashFlowProjection,
+  CreateEntryInput,
+  EntryKind,
+  EntryStatus,
+  ListFilters,
+  SettleInput,
+  Settlement,
+  UpdateEntryInput,
+} from './accounts.types';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -129,16 +74,18 @@ function requireDate(value: unknown, field: string): string {
 /**
  * Contas a pagar/receber com baixa (total ou parcial) e histórico auditável.
  *
- * O armazenamento é em memória nesta etapa do MVP; a interface pública do
- * serviço é o contrato que a implementação com PostgreSQL vai assumir na
- * etapa de modelo de dados/migrations do roadmap. Valores sempre em
+ * A persistência fica atrás de `AccountsRepository`: PostgreSQL quando há
+ * `DATABASE_URL`, memória caso contrário (dev/testes). Valores sempre em
  * centavos (inteiro), nunca ponto flutuante.
  */
 @Injectable()
 export class AccountsService {
-  private readonly entries = new Map<string, AccountEntry>();
+  constructor(
+    @Inject(ACCOUNTS_REPOSITORY)
+    private readonly repository: AccountsRepository = new InMemoryAccountsRepository(),
+  ) {}
 
-  create(input: CreateEntryInput): AccountEntryView {
+  async create(input: CreateEntryInput): Promise<AccountEntryView> {
     if (input.kind !== 'payable' && input.kind !== 'receivable') {
       throw new BadRequestException('kind deve ser "payable" ou "receivable"');
     }
@@ -155,14 +102,14 @@ export class AccountsService {
       createdAt: now,
       updatedAt: now,
     };
-    this.entries.set(entry.id, entry);
+    await this.repository.insert(entry);
     return this.view(entry);
   }
 
-  list(filters: ListFilters = {}): AccountEntryView[] {
+  async list(filters: ListFilters = {}): Promise<AccountEntryView[]> {
     if (filters.from !== undefined) requireDate(filters.from, 'from');
     if (filters.to !== undefined) requireDate(filters.to, 'to');
-    return [...this.entries.values()]
+    return (await this.repository.listAll())
       .map((entry) => this.view(entry))
       .filter(
         (entry) =>
@@ -174,12 +121,15 @@ export class AccountsService {
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }
 
-  get(id: string): AccountEntryView {
-    return this.view(this.find(id));
+  async get(id: string): Promise<AccountEntryView> {
+    return this.view(await this.find(id));
   }
 
-  update(id: string, input: UpdateEntryInput): AccountEntryView {
-    const entry = this.find(id);
+  async update(
+    id: string,
+    input: UpdateEntryInput,
+  ): Promise<AccountEntryView> {
+    const entry = await this.find(id);
     if (input.description !== undefined) {
       entry.description = requireText(input.description, 'description');
     }
@@ -202,22 +152,26 @@ export class AccountsService {
       entry.amountCents = amount;
     }
     entry.updatedAt = new Date().toISOString();
+    await this.repository.update(entry);
     return this.view(entry);
   }
 
-  remove(id: string): void {
-    const entry = this.find(id);
+  async remove(id: string): Promise<void> {
+    const entry = await this.find(id);
     if (entry.settlements.length > 0) {
       throw new ConflictException(
         'conta com baixa registrada não pode ser excluída (histórico auditável)',
       );
     }
-    this.entries.delete(id);
+    await this.repository.delete(id);
   }
 
   /** Registra uma baixa total ou parcial, com data, valor e quem registrou. */
-  settle(id: string, input: SettleInput): AccountEntryView {
-    const entry = this.find(id);
+  async settle(
+    id: string,
+    input: SettleInput,
+  ): Promise<AccountEntryView> {
+    const entry = await this.find(id);
     const amount = requirePositiveCents(input.amountCents, 'amountCents');
     const remaining = entry.amountCents - this.paidCents(entry);
     if (remaining <= 0) {
@@ -235,22 +189,29 @@ export class AccountsService {
     if (Number.isNaN(Date.parse(paidAt))) {
       throw new BadRequestException('paidAt deve ser uma data ISO válida');
     }
-    entry.settlements.push({
+    const settlement = {
       id: randomUUID(),
       amountCents: amount,
       paidAt: new Date(paidAt).toISOString(),
       recordedBy: requireText(input.recordedBy, 'recordedBy'),
-    });
-    entry.updatedAt = new Date().toISOString();
+    };
+    const updatedAt = new Date().toISOString();
+    await this.repository.addSettlement(id, settlement, updatedAt);
+    entry.settlements.push(settlement);
+    entry.updatedAt = updatedAt;
     return this.view(entry);
   }
 
-  summary(): AccountsSummary {
+  async summary(): Promise<AccountsSummary> {
+    return this.summarize(await this.repository.listAll());
+  }
+
+  private summarize(entries: AccountEntry[]): AccountsSummary {
     let receivableOpen = 0;
     let payableOpen = 0;
     let receivableSettled = 0;
     let payableSettled = 0;
-    for (const entry of this.entries.values()) {
+    for (const entry of entries) {
       const paid = this.paidCents(entry);
       const remaining = entry.amountCents - paid;
       if (entry.kind === 'receivable') {
@@ -277,10 +238,10 @@ export class AccountsService {
    * Contas atrasadas entram em todos os horizontes: já venceram, então
    * afetam o caixa imediato. Baixas parciais contam só pelo saldo restante.
    */
-  cashFlow(
+  async cashFlow(
     days: number[] = [30, 60, 90],
     referenceDate: string = new Date().toISOString().slice(0, 10),
-  ): CashFlowProjection {
+  ): Promise<CashFlowProjection> {
     const reference = requireDate(referenceDate, 'referenceDate');
     if (
       days.length === 0 ||
@@ -291,8 +252,9 @@ export class AccountsService {
       );
     }
     const horizons = [...new Set(days)].sort((a, b) => a - b);
-    const views = [...this.entries.values()].map((entry) => this.view(entry));
-    const currentBalanceCents = this.summary().netSettledCents;
+    const entries = await this.repository.listAll();
+    const views = entries.map((entry) => this.view(entry));
+    const currentBalanceCents = this.summarize(entries).netSettledCents;
     const overdueEntries = views
       .filter((entry) => entry.remainingCents > 0 && entry.dueDate < reference)
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
@@ -330,8 +292,8 @@ export class AccountsService {
     };
   }
 
-  private find(id: string): AccountEntry {
-    const entry = this.entries.get(id);
+  private async find(id: string): Promise<AccountEntry> {
+    const entry = await this.repository.findById(id);
     if (!entry) {
       throw new NotFoundException(`conta ${id} não encontrada`);
     }

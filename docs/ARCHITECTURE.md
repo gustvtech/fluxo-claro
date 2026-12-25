@@ -24,6 +24,18 @@ Aplicação web multi-tenant: cada empresa enxerga apenas os próprios dados. Fr
 
 ## Modelo de dados inicial
 
+Implementado (migration `0001_account_entries`, aplicada na subida da API
+quando há `DATABASE_URL`, registrada em `schema_migrations`):
+
+- **account_entries**: id (UUID), kind (`payable` | `receivable`), description, counterparty, category, amount_cents (BIGINT > 0), due_date, created_at, updated_at; índices por `due_date` e `(kind, due_date)`
+- **settlements**: id (UUID), entry_id (FK `ON DELETE RESTRICT`), amount_cents (BIGINT > 0), paid_at, recorded_by, created_at — cada baixa é um evento, nunca um campo sobrescrito
+
+A persistência fica atrás da interface `AccountsRepository`
+(`PostgresAccountsRepository` com SQL parametrizado via `pg`, sem ORM;
+`InMemoryAccountsRepository` quando não há `DATABASE_URL`, para dev/testes).
+
+Planejado para as próximas fases (multi-tenant):
+
 - **companies**: id, name, created_at
 - **users**: id, company_id, name, email (único), password_hash, role
 - **categories**: id, company_id, name, kind (`income` | `expense`)
@@ -32,7 +44,7 @@ Aplicação web multi-tenant: cada empresa enxerga apenas os próprios dados. Fr
 
 Decisões:
 - **Dinheiro em centavos** (`amount_cents` inteiro) para evitar erro de ponto flutuante.
-- **Baixa é um evento**: `paid_at` registra quando foi pago; estorno limpa o campo e fica no histórico de auditoria.
+- **Baixa é um evento**: cada baixa vira uma linha em `settlements` (valor, data, quem registrou); a conta nunca é excluída com baixa registrada, e a FK `ON DELETE RESTRICT` reforça isso no banco.
 - **Toda consulta filtra por `company_id`** vindo do token, nunca do corpo da requisição.
 - **Projeção de fluxo de caixa** soma lançamentos em aberto por data de vencimento sobre o saldo realizado.
 

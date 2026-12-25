@@ -56,11 +56,14 @@ npm run dev          # em outro terminal: frontend em http://127.0.0.1:5173
   atrasadas entram em todos, pois afetam o caixa imediato — e lista as
   atrasadas em aberto. A tela inicial do frontend mostra saldo atual, a
   tabela de projeção e o destaque de atrasadas. Valores sempre em
-  centavos. Nesta etapa o armazenamento é em memória; a persistência no
-  PostgreSQL entra na etapa de modelo de dados/migrations do roadmap.
+  centavos. Com `DATABASE_URL` definida (o Docker Compose já injeta), as
+  contas persistem no PostgreSQL e as migrations pendentes são aplicadas
+  na subida da API; sem ela, o armazenamento é em memória, útil para
+  desenvolver e testar sem banco.
 - O frontend faz proxy de `/api` para a API local durante o desenvolvimento.
-- Sem Docker, dá para rodar só a API com `npm run dev:api` (o endpoint de
-  health não depende do banco; as rotas de negócio virão nas próximas fases).
+- Sem Docker, dá para rodar só a API com `npm run dev:api`: sem
+  `DATABASE_URL` ela usa armazenamento em memória (some ao reiniciar);
+  apontando `DATABASE_URL` para um PostgreSQL qualquer, persiste de verdade.
 - Variáveis locais opcionais estão em `.env.example` (valores só de
   desenvolvimento; nunca use em produção).
 

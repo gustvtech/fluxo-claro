@@ -6,8 +6,9 @@
 - [x] CI no GitHub Actions (lint, testes, build)
 
 ## Fase 1 — MVP financeiro
-- [ ] Modelo de dados e migrations (empresas, usuários, contas, categorias)
-- [x] CRUD de contas a pagar/receber com baixa e histórico (armazenamento em memória; persistência junto das migrations)
+- [x] Modelo de dados e migrations das contas (`account_entries` + `settlements`, persistência PostgreSQL com `DATABASE_URL`; empresas/usuários/categorias entram com a autenticação)
+- [ ] Modelo de dados de empresas, usuários e categorias (multi-tenant)
+- [x] CRUD de contas a pagar/receber com baixa e histórico (persistência PostgreSQL; memória sem `DATABASE_URL`)
 - [x] Tela de fluxo de caixa com projeção 30/60/90 dias (endpoint `GET /api/accounts/cash-flow`, atrasadas destacadas)
 - [ ] Autenticação JWT com refresh token
 

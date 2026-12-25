@@ -29,7 +29,7 @@ export class AccountsController {
   ) {}
 
   @Post()
-  create(@Body() body: CreateEntryInput): AccountEntryView {
+  create(@Body() body: CreateEntryInput): Promise<AccountEntryView> {
     return this.accounts.create(body);
   }
 
@@ -39,17 +39,17 @@ export class AccountsController {
     @Query('status') status?: EntryStatus,
     @Query('from') from?: string,
     @Query('to') to?: string,
-  ): AccountEntryView[] {
+  ): Promise<AccountEntryView[]> {
     return this.accounts.list({ kind, status, from, to });
   }
 
   @Get('summary')
-  summary(): AccountsSummary {
+  summary(): Promise<AccountsSummary> {
     return this.accounts.summary();
   }
 
   @Get('cash-flow')
-  cashFlow(@Query('days') days?: string): CashFlowProjection {
+  cashFlow(@Query('days') days?: string): Promise<CashFlowProjection> {
     if (days === undefined) return this.accounts.cashFlow();
     return this.accounts.cashFlow(
       days.split(',').map((part) => Number(part.trim())),
@@ -57,7 +57,7 @@ export class AccountsController {
   }
 
   @Get(':id')
-  get(@Param('id') id: string): AccountEntryView {
+  get(@Param('id') id: string): Promise<AccountEntryView> {
     return this.accounts.get(id);
   }
 
@@ -65,21 +65,21 @@ export class AccountsController {
   update(
     @Param('id') id: string,
     @Body() body: UpdateEntryInput,
-  ): AccountEntryView {
+  ): Promise<AccountEntryView> {
     return this.accounts.update(id, body);
   }
 
   @Delete(':id')
   @HttpCode(204)
-  remove(@Param('id') id: string): void {
-    this.accounts.remove(id);
+  remove(@Param('id') id: string): Promise<void> {
+    return this.accounts.remove(id);
   }
 
   @Post(':id/settlements')
   settle(
     @Param('id') id: string,
     @Body() body: SettleInput,
-  ): AccountEntryView {
+  ): Promise<AccountEntryView> {
     return this.accounts.settle(id, body);
   }
 }
