@@ -21,6 +21,8 @@ services:
       dockerfile: apps/api/Dockerfile
     environment:
       PORT: 3000
+      # Só desenvolvimento local; em produção defina um segredo próprio.
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-32chars}
       DATABASE_URL: postgres://${POSTGRES_USER:-fluxo_claro}:${POSTGRES_PASSWORD:-fluxo_claro_dev}@db:5432/${POSTGRES_DB:-fluxo_claro}
     ports:
       - "${API_PORT:-3000}:3000"
