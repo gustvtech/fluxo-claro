@@ -34,11 +34,21 @@ A persistência fica atrás da interface `AccountsRepository`
 (`PostgresAccountsRepository` com SQL parametrizado via `pg`, sem ORM;
 `InMemoryAccountsRepository` quando não há `DATABASE_URL`, para dev/testes).
 
-Planejado para as próximas fases (multi-tenant):
+Implementado também (migration `0002_companies_users_categories`):
 
 - **companies**: id, name, created_at
-- **users**: id, company_id, name, email (único), password_hash, role
-- **categories**: id, company_id, name, kind (`income` | `expense`)
+- **users**: id, company_id (FK `ON DELETE CASCADE`), name, email (único
+  sem diferenciar maiúsculas), password_hash (scrypt), role (`owner`)
+- **categories**: id, company_id (FK `ON DELETE CASCADE`), name, kind
+  (`payable` | `receivable`); nome único por empresa e tipo
+
+Cadastro (`POST /api/auth/register`) cria empresa + dono + categorias
+padrão numa transação; login devolve access token JWT HS256 de 15 minutos
+(`sub`, `companyId`, `role`), assinado com `JWT_SECRET` (mínimo 32
+caracteres, sem valor embutido no código). Refresh token com rotação e o
+filtro de `company_id` nas contas entram na próxima etapa.
+
+Planejado para as próximas fases:
 - **entries** (lançamentos): id, company_id, category_id, kind (`payable` | `receivable`), description, counterparty, amount_cents, due_date, paid_at (nulo = em aberto), created_at
 - **import_batches**: id, company_id, filename, rows_total, rows_imported, created_at
 
