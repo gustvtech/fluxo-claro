@@ -43,6 +43,42 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX settlements_entry_id_idx ON settlements (entry_id);
     `,
   },
+  {
+    // Multi-tenant: empresa (tenant), usuários com papel e categorias por
+    // empresa. O e-mail é único sem diferenciar maiúsculas; categorias não
+    // se repetem dentro da empresa para o mesmo tipo. As contas ganham
+    // company_id/category_id junto da proteção das rotas (próxima etapa).
+    id: '0002_companies_users_categories',
+    sql: `
+      CREATE TABLE companies (
+        id UUID PRIMARY KEY,
+        name TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE TABLE users (
+        id UUID PRIMARY KEY,
+        company_id UUID NOT NULL
+          REFERENCES companies (id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('owner')),
+        created_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE UNIQUE INDEX users_email_lower_idx ON users (lower(email));
+      CREATE INDEX users_company_id_idx ON users (company_id);
+      CREATE TABLE categories (
+        id UUID PRIMARY KEY,
+        company_id UUID NOT NULL
+          REFERENCES companies (id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('payable', 'receivable')),
+        created_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE UNIQUE INDEX categories_company_name_kind_idx
+        ON categories (company_id, lower(name), kind);
+    `,
+  },
 ];
 
 /** Aplica as migrations pendentes numa transação; seguro rodar de novo. */

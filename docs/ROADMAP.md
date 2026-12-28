@@ -7,10 +7,10 @@
 
 ## Fase 1 — MVP financeiro
 - [x] Modelo de dados e migrations das contas (`account_entries` + `settlements`, persistência PostgreSQL com `DATABASE_URL`; empresas/usuários/categorias entram com a autenticação)
-- [ ] Modelo de dados de empresas, usuários e categorias (multi-tenant)
+- [x] Modelo de dados de empresas, usuários e categorias (multi-tenant; migration `0002`, cadastro cria empresa + dono + categorias padrão)
 - [x] CRUD de contas a pagar/receber com baixa e histórico (persistência PostgreSQL; memória sem `DATABASE_URL`)
 - [x] Tela de fluxo de caixa com projeção 30/60/90 dias (endpoint `GET /api/accounts/cash-flow`, atrasadas destacadas)
-- [ ] Autenticação JWT com refresh token
+- [ ] Autenticação JWT com refresh token (cadastro/login com access token de 15 min prontos; faltam refresh com rotação e proteção das rotas por empresa)
 
 ## Fase 2 — Alertas e importação
 - [ ] Alertas de vencimento e atraso (e-mail)

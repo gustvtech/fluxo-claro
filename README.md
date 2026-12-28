@@ -22,7 +22,7 @@ O FluxoClaro centraliza as contas a pagar e a receber, mostra o fluxo de caixa p
 - [ ] Alertas de vencimento próximo e de contas atrasadas
 - [ ] Importação de lançamentos via CSV (extrato bancário e planilhas)
 - [ ] Relatórios por categoria e por período, com exportação
-- [ ] Autenticação e controle de acesso por empresa (multi-tenant)
+- [ ] Autenticação e controle de acesso por empresa (multi-tenant) — cadastro/login prontos; proteção das rotas a caminho
 
 ## Stack
 
@@ -60,6 +60,14 @@ npm run dev          # em outro terminal: frontend em http://127.0.0.1:5173
   contas persistem no PostgreSQL e as migrations pendentes são aplicadas
   na subida da API; sem ela, o armazenamento é em memória, útil para
   desenvolver e testar sem banco.
+- Cadastro e login: `POST /api/auth/register` (`companyName`, `name`,
+  `email`, `password` com 8+ caracteres) cria a empresa, o usuário dono e
+  as categorias padrão; `POST /api/auth/login` devolve um access token JWT
+  (HS256, 15 minutos) com `sub`, `companyId` e `role`. Senhas são guardadas
+  com hash scrypt, nunca em texto puro. Exige `JWT_SECRET` com pelo menos
+  32 caracteres (o Docker Compose injeta um valor só de desenvolvimento);
+  sem ele, os endpoints de autenticação respondem 503. Refresh token e a
+  proteção das rotas de contas por empresa são a próxima etapa.
 - O frontend faz proxy de `/api` para a API local durante o desenvolvimento.
 - Sem Docker, dá para rodar só a API com `npm run dev:api`: sem
   `DATABASE_URL` ela usa armazenamento em memória (some ao reiniciar);
