@@ -6,7 +6,13 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from 'node:crypto';
 import {
   AUTH_REPOSITORY,
   type AuthRepository,
@@ -28,8 +34,15 @@ export interface LoginInput {
   password?: string;
 }
 
+export interface RefreshInput {
+  refreshToken?: string;
+}
+
 export interface AuthResult {
   accessToken: string;
+  /** Token opaco de longa duração; rotaciona a cada uso em /auth/refresh. */
+  refreshToken: string;
+  refreshExpiresIn: number;
   tokenType: 'Bearer';
   expiresIn: number;
   user: { id: string; name: string; email: string; role: 'owner' };
@@ -44,8 +57,16 @@ export interface AccessTokenPayload {
   exp: number;
 }
 
-/** Validade do access token: 15 minutos (refresh token vem na próxima etapa). */
+/** Validade do access token: 15 minutos. */
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+
+/** Validade do refresh token: 30 dias, com rotação a cada uso. */
+export const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
+
+/** Só o hash do refresh token é persistido; vazamento do banco não vaza sessão. */
+export function hashRefreshToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
 
 const DEFAULT_CATEGORIES: Array<Pick<Category, 'name' | 'kind'>> = [
   { name: 'Vendas', kind: 'receivable' },
@@ -194,12 +215,84 @@ export class AuthService {
     return this.toResult(user, company, secret);
   }
 
-  private toResult(user: User, company: Company, secret: string): AuthResult {
+  /**
+   * Troca o refresh token por um novo par de tokens (rotação): o token
+   * apresentado é revogado e um novo é emitido. Se um token já revogado
+   * for apresentado de novo, é sinal de reuso/roubo: revoga todas as
+   * sessões do usuário e exige novo login.
+   */
+  async refresh(input: RefreshInput): Promise<AuthResult> {
+    const secret = this.secret();
+    const presented = input.refreshToken?.trim() ?? '';
+    const stored = presented
+      ? await this.repository.findRefreshTokenByHash(
+          hashRefreshToken(presented),
+        )
+      : null;
+    if (!stored) {
+      throw new UnauthorizedException('Sessão inválida ou expirada.');
+    }
+    const now = new Date();
+    if (stored.revokedAt) {
+      await this.repository.revokeAllRefreshTokens(
+        stored.userId,
+        now.toISOString(),
+      );
+      throw new UnauthorizedException('Sessão inválida ou expirada.');
+    }
+    if (new Date(stored.expiresAt).getTime() <= now.getTime()) {
+      throw new UnauthorizedException('Sessão inválida ou expirada.');
+    }
+    const user = await this.repository.findUserById(stored.userId);
+    const company = user
+      ? await this.repository.findCompanyById(user.companyId)
+      : null;
+    if (!user || !company) {
+      throw new UnauthorizedException('Sessão inválida ou expirada.');
+    }
+    await this.repository.revokeRefreshToken(stored.id, now.toISOString());
+    return this.toResult(user, company, secret);
+  }
+
+  /** Revoga o refresh token apresentado. Idempotente e sem revelar se ele existia. */
+  async logout(input: RefreshInput): Promise<void> {
+    const presented = input.refreshToken?.trim() ?? '';
+    if (!presented) return;
+    const stored = await this.repository.findRefreshTokenByHash(
+      hashRefreshToken(presented),
+    );
+    if (stored && !stored.revokedAt) {
+      await this.repository.revokeRefreshToken(
+        stored.id,
+        new Date().toISOString(),
+      );
+    }
+  }
+
+  private async toResult(
+    user: User,
+    company: Company,
+    secret: string,
+  ): Promise<AuthResult> {
+    const refreshToken = randomBytes(32).toString('base64url');
+    const now = new Date();
+    await this.repository.createRefreshToken({
+      id: randomUUID(),
+      userId: user.id,
+      tokenHash: hashRefreshToken(refreshToken),
+      expiresAt: new Date(
+        now.getTime() + REFRESH_TOKEN_TTL_SECONDS * 1000,
+      ).toISOString(),
+      revokedAt: null,
+      createdAt: now.toISOString(),
+    });
     return {
       accessToken: signAccessToken(
         { sub: user.id, companyId: company.id, role: user.role },
         secret,
       ),
+      refreshToken,
+      refreshExpiresIn: REFRESH_TOKEN_TTL_SECONDS,
       tokenType: 'Bearer',
       expiresIn: ACCESS_TOKEN_TTL_SECONDS,
       user: {
