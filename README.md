@@ -22,7 +22,7 @@ O FluxoClaro centraliza as contas a pagar e a receber, mostra o fluxo de caixa p
 - [ ] Alertas de vencimento próximo e de contas atrasadas
 - [ ] Importação de lançamentos via CSV (extrato bancário e planilhas)
 - [ ] Relatórios por categoria e por período, com exportação
-- [ ] Autenticação e controle de acesso por empresa (multi-tenant) — cadastro/login prontos; proteção das rotas a caminho
+- [ ] Autenticação e controle de acesso por empresa (multi-tenant) — cadastro/login e refresh com rotação prontos; proteção das rotas a caminho
 
 ## Stack
 
@@ -63,11 +63,15 @@ npm run dev          # em outro terminal: frontend em http://127.0.0.1:5173
 - Cadastro e login: `POST /api/auth/register` (`companyName`, `name`,
   `email`, `password` com 8+ caracteres) cria a empresa, o usuário dono e
   as categorias padrão; `POST /api/auth/login` devolve um access token JWT
-  (HS256, 15 minutos) com `sub`, `companyId` e `role`. Senhas são guardadas
-  com hash scrypt, nunca em texto puro. Exige `JWT_SECRET` com pelo menos
-  32 caracteres (o Docker Compose injeta um valor só de desenvolvimento);
-  sem ele, os endpoints de autenticação respondem 503. Refresh token e a
-  proteção das rotas de contas por empresa são a próxima etapa.
+  (HS256, 15 minutos) com `sub`, `companyId` e `role`, mais um refresh
+  token opaco de 30 dias. `POST /api/auth/refresh` rotaciona o refresh
+  token (o antigo é revogado; reusar um já rotacionado revoga todas as
+  sessões do usuário) e `POST /api/auth/logout` revoga a sessão. Só o
+  hash SHA-256 do refresh token é guardado. Senhas são guardadas com hash
+  scrypt, nunca em texto puro. Exige `JWT_SECRET` com pelo menos 32
+  caracteres (o Docker Compose injeta um valor só de desenvolvimento);
+  sem ele, os endpoints de autenticação respondem 503. A proteção das
+  rotas de contas por empresa é a próxima etapa.
 - O frontend faz proxy de `/api` para a API local durante o desenvolvimento.
 - Sem Docker, dá para rodar só a API com `npm run dev:api`: sem
   `DATABASE_URL` ela usa armazenamento em memória (some ao reiniciar);
