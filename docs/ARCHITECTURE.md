@@ -45,8 +45,13 @@ Implementado também (migration `0002_companies_users_categories`):
 Cadastro (`POST /api/auth/register`) cria empresa + dono + categorias
 padrão numa transação; login devolve access token JWT HS256 de 15 minutos
 (`sub`, `companyId`, `role`), assinado com `JWT_SECRET` (mínimo 32
-caracteres, sem valor embutido no código). Refresh token com rotação e o
-filtro de `company_id` nas contas entram na próxima etapa.
+caracteres, sem valor embutido no código), e um refresh token opaco de
+30 dias (migration `0003_refresh_tokens`: só o hash SHA-256 é guardado).
+`POST /api/auth/refresh` rotaciona o refresh token — o apresentado é
+revogado e um novo é emitido; apresentar um já revogado é tratado como
+reuso/roubo e revoga todas as sessões do usuário. `POST /api/auth/logout`
+revoga a sessão. O filtro de `company_id` nas contas entra na próxima
+etapa.
 
 Planejado para as próximas fases:
 - **entries** (lançamentos): id, company_id, category_id, kind (`payable` | `receivable`), description, counterparty, amount_cents, due_date, paid_at (nulo = em aberto), created_at

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryAuthRepository } from './auth.repository';
-import { AuthService, verifyAccessToken } from './auth.service';
+import {
+  AuthService,
+  hashRefreshToken,
+  verifyAccessToken,
+} from './auth.service';
 import { hashPassword, verifyPassword } from './password';
 
 const SECRET = 'segredo-de-teste-com-mais-de-32-caracteres';
@@ -89,6 +93,60 @@ describe('AuthService', () => {
     const { service } = makeService();
     await expect(service.register(validRegister)).rejects.toThrow(
       'JWT_SECRET',
+    );
+  });
+
+  it('refresh rotaciona: emite novo par e o token antigo deixa de valer', async () => {
+    const { repository, service } = makeService();
+    const first = await service.register(validRegister);
+    expect(first.refreshToken.length).toBeGreaterThan(20);
+    expect(first.refreshExpiresIn).toBe(30 * 24 * 60 * 60);
+
+    // Só o hash fica guardado, nunca o token em texto puro.
+    const stored = await repository.findRefreshTokenByHash(
+      hashRefreshToken(first.refreshToken),
+    );
+    expect(stored?.tokenHash).not.toContain(first.refreshToken);
+    expect(stored?.revokedAt).toBeNull();
+
+    const second = await service.refresh({
+      refreshToken: first.refreshToken,
+    });
+    expect(second.refreshToken).not.toBe(first.refreshToken);
+    expect(verifyAccessToken(second.accessToken, SECRET)?.sub).toBe(
+      first.user.id,
+    );
+    const rotated = await repository.findRefreshTokenByHash(
+      hashRefreshToken(first.refreshToken),
+    );
+    expect(rotated?.revokedAt).not.toBeNull();
+  });
+
+  it('reuso de refresh já rotacionado revoga todas as sessões', async () => {
+    const { service } = makeService();
+    const first = await service.register(validRegister);
+    const second = await service.refresh({
+      refreshToken: first.refreshToken,
+    });
+    await expect(
+      service.refresh({ refreshToken: first.refreshToken }),
+    ).rejects.toThrow('Sessão inválida ou expirada.');
+    // A sessão nova também cai: reuso é tratado como possível roubo.
+    await expect(
+      service.refresh({ refreshToken: second.refreshToken }),
+    ).rejects.toThrow('Sessão inválida ou expirada.');
+  });
+
+  it('logout revoga o refresh e token inválido dá a mesma resposta', async () => {
+    const { service } = makeService();
+    const first = await service.register(validRegister);
+    await service.logout({ refreshToken: first.refreshToken });
+    await service.logout({ refreshToken: 'nao-existe' }); // idempotente
+    await expect(
+      service.refresh({ refreshToken: 'nao-existe' }),
+    ).rejects.toThrow('Sessão inválida ou expirada.');
+    await expect(service.refresh({})).rejects.toThrow(
+      'Sessão inválida ou expirada.',
     );
   });
 

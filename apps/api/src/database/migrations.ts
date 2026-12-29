@@ -79,6 +79,23 @@ export const MIGRATIONS: Migration[] = [
         ON categories (company_id, lower(name), kind);
     `,
   },
+  {
+    // Refresh tokens opacos: só o hash SHA-256 é guardado, nunca o token
+    // em texto puro. `revoked_at` marca rotação, logout ou reuso detectado.
+    id: '0003_refresh_tokens',
+    sql: `
+      CREATE TABLE refresh_tokens (
+        id UUID PRIMARY KEY,
+        user_id UUID NOT NULL
+          REFERENCES users (id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        expires_at TIMESTAMPTZ NOT NULL,
+        revoked_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE INDEX refresh_tokens_user_id_idx ON refresh_tokens (user_id);
+    `,
+  },
 ];
 
 /** Aplica as migrations pendentes numa transação; seguro rodar de novo. */
