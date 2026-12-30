@@ -22,7 +22,7 @@ O FluxoClaro centraliza as contas a pagar e a receber, mostra o fluxo de caixa p
 - [ ] Alertas de vencimento próximo e de contas atrasadas
 - [ ] Importação de lançamentos via CSV (extrato bancário e planilhas)
 - [ ] Relatórios por categoria e por período, com exportação
-- [ ] Autenticação e controle de acesso por empresa (multi-tenant) — cadastro/login e refresh com rotação prontos; proteção das rotas a caminho
+- [x] Autenticação e controle de acesso por empresa (multi-tenant) — cadastro/login, refresh com rotação e rotas de contas protegidas por JWT, isoladas por empresa
 
 ## Stack
 
@@ -46,20 +46,19 @@ npm run dev          # em outro terminal: frontend em http://127.0.0.1:5173
 ```
 
 - Health check da API: `GET http://localhost:3000/api/health`
-- Contas a pagar/receber: `POST/GET/PATCH/DELETE /api/accounts` (listagem
-  filtrável por `kind`, `status`, `from` e `to`), baixa em
-  `POST /api/accounts/:id/settlements` (`amountCents`, `paidAt` opcional,
-  `recordedBy`), resumo em `GET /api/accounts/summary` e projeção de fluxo
-  de caixa em `GET /api/accounts/cash-flow` (horizontes padrão 30/60/90 dias;
+- Contas a pagar/receber (exigem login — veja abaixo):
+  `POST/GET/PATCH/DELETE /api/accounts` (listagem filtrável por `kind`,
+  `status`, `from` e `to`), baixa em `POST /api/accounts/:id/settlements`
+  (`amountCents`, `paidAt` opcional; quem registrou vem do token), resumo
+  em `GET /api/accounts/summary` e projeção de fluxo de caixa em
+  `GET /api/accounts/cash-flow` (horizontes padrão 30/60/90 dias;
   `?days=30,60` para outros, entre 1 e 365). A projeção parte do saldo
-  realizado, soma entradas e subtrai saídas previstas por horizonte — contas
-  atrasadas entram em todos, pois afetam o caixa imediato — e lista as
-  atrasadas em aberto. A tela inicial do frontend mostra saldo atual, a
-  tabela de projeção e o destaque de atrasadas. Valores sempre em
-  centavos. Com `DATABASE_URL` definida (o Docker Compose já injeta), as
-  contas persistem no PostgreSQL e as migrations pendentes são aplicadas
-  na subida da API; sem ela, o armazenamento é em memória, útil para
-  desenvolver e testar sem banco.
+  realizado, soma entradas e subtrai saídas previstas por horizonte —
+  contas atrasadas entram em todos, pois afetam o caixa imediato — e lista
+  as atrasadas em aberto. Valores sempre em centavos. Com `DATABASE_URL`
+  definida (o Docker Compose já injeta), as contas persistem no PostgreSQL
+  e as migrations pendentes são aplicadas na subida da API; sem ela, o
+  armazenamento é em memória, útil para desenvolver e testar sem banco.
 - Cadastro e login: `POST /api/auth/register` (`companyName`, `name`,
   `email`, `password` com 8+ caracteres) cria a empresa, o usuário dono e
   as categorias padrão; `POST /api/auth/login` devolve um access token JWT
@@ -70,8 +69,11 @@ npm run dev          # em outro terminal: frontend em http://127.0.0.1:5173
   hash SHA-256 do refresh token é guardado. Senhas são guardadas com hash
   scrypt, nunca em texto puro. Exige `JWT_SECRET` com pelo menos 32
   caracteres (o Docker Compose injeta um valor só de desenvolvimento);
-  sem ele, os endpoints de autenticação respondem 503. A proteção das
-  rotas de contas por empresa é a próxima etapa.
+  sem ele, os endpoints de autenticação respondem 503. As rotas de contas
+  exigem `Authorization: Bearer <accessToken>`: a empresa vem do token
+  (nunca do corpo da requisição), cada empresa só enxerga as próprias
+  contas e conta de outra empresa responde 404. A tela web ainda não tem
+  login (próxima etapa) e avisa que o acesso exige autenticação.
 - O frontend faz proxy de `/api` para a API local durante o desenvolvimento.
 - Sem Docker, dá para rodar só a API com `npm run dev:api`: sem
   `DATABASE_URL` ela usa armazenamento em memória (some ao reiniciar);
