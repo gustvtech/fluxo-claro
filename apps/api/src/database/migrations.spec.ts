@@ -31,6 +31,9 @@ describe('runMigrations', () => {
     );
     expect(queries.some((q) => q.includes('ON DELETE RESTRICT'))).toBe(true);
     expect(
+      queries.some((q) => q.includes('ADD COLUMN company_id')),
+    ).toBe(true);
+    expect(
       queries.filter((q) => q.startsWith('INSERT INTO schema_migrations')),
     ).toHaveLength(MIGRATIONS.length);
   });
