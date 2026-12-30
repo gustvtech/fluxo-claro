@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { AccountsService, type CreateEntryInput } from './accounts.service';
 
+const COMPANY = 'empresa-1';
+const OTHER_COMPANY = 'empresa-2';
+
 const base: CreateEntryInput = {
   kind: 'payable',
   description: 'Aluguel do ponto',
@@ -13,7 +16,7 @@ const base: CreateEntryInput = {
 describe('AccountsService', () => {
   it('cria conta em aberto com saldo integral', async () => {
     const service = new AccountsService();
-    const entry = await service.create(base);
+    const entry = await service.create(COMPANY, base);
     expect(entry.status).toBe('open');
     expect(entry.paidCents).toBe(0);
     expect(entry.remainingCents).toBe(150_000);
@@ -21,15 +24,15 @@ describe('AccountsService', () => {
 
   it('marca conta vencida e sem baixa como overdue', async () => {
     const service = new AccountsService();
-    const entry = await service.create({ ...base, dueDate: '2020-01-10' });
+    const entry = await service.create(COMPANY, { ...base, dueDate: '2020-01-10' });
     expect(entry.status).toBe('overdue');
   });
 
   it('baixa parcial registra data, valor e usuário; baixa total fecha a conta', async () => {
     const service = new AccountsService();
-    const entry = await service.create(base);
+    const entry = await service.create(COMPANY, base);
 
-    const partial = await service.settle(entry.id, {
+    const partial = await service.settle(COMPANY, entry.id, {
       amountCents: 50_000,
       paidAt: '2026-12-23T12:00:00Z',
       recordedBy: 'maria',
@@ -44,7 +47,7 @@ describe('AccountsService', () => {
       }),
     ]);
 
-    const done = await service.settle(entry.id, {
+    const done = await service.settle(COMPANY, entry.id, {
       amountCents: 100_000,
       recordedBy: 'maria',
     });
@@ -55,26 +58,26 @@ describe('AccountsService', () => {
 
   it('rejeita baixa acima do saldo e baixa em conta já quitada', async () => {
     const service = new AccountsService();
-    const entry = await service.create(base);
+    const entry = await service.create(COMPANY, base);
     await expect(
-      service.settle(entry.id, { amountCents: 150_001, recordedBy: 'maria' }),
+      service.settle(COMPANY, entry.id, { amountCents: 150_001, recordedBy: 'maria' }),
     ).rejects.toThrow(/excede o saldo/);
 
-    await service.settle(entry.id, { amountCents: 150_000, recordedBy: 'maria' });
+    await service.settle(COMPANY, entry.id, { amountCents: 150_000, recordedBy: 'maria' });
     await expect(
-      service.settle(entry.id, { amountCents: 1, recordedBy: 'maria' }),
+      service.settle(COMPANY, entry.id, { amountCents: 1, recordedBy: 'maria' }),
     ).rejects.toThrow(/totalmente baixada/);
   });
 
   it('não exclui conta com baixa e não reduz valor abaixo do baixado', async () => {
     const service = new AccountsService();
-    const entry = await service.create(base);
-    await service.settle(entry.id, { amountCents: 10_000, recordedBy: 'maria' });
+    const entry = await service.create(COMPANY, base);
+    await service.settle(COMPANY, entry.id, { amountCents: 10_000, recordedBy: 'maria' });
     await expect(
-      service.remove(entry.id),
+      service.remove(COMPANY, entry.id),
     ).rejects.toThrow(/histórico auditável/);
     await expect(
-      service.update(entry.id, { amountCents: 9_999 }),
+      service.update(COMPANY, entry.id, { amountCents: 9_999 }),
     ).rejects.toThrow(
       /abaixo do total já baixado/,
     );
@@ -82,37 +85,37 @@ describe('AccountsService', () => {
 
   it('filtra por tipo, status e período de vencimento', async () => {
     const service = new AccountsService();
-    await service.create(base);
-    await service.create({
+    await service.create(COMPANY, base);
+    await service.create(COMPANY, {
       ...base,
       kind: 'receivable',
       description: 'Venda a prazo',
       dueDate: '2999-02-01',
     });
-    await service.create({ ...base, description: 'Vencida', dueDate: '2020-05-01' });
+    await service.create(COMPANY, { ...base, description: 'Vencida', dueDate: '2020-05-01' });
 
-    expect(await service.list({ kind: 'receivable' })).toHaveLength(1);
-    expect(await service.list({ status: 'overdue' })).toHaveLength(1);
+    expect(await service.list(COMPANY, { kind: 'receivable' })).toHaveLength(1);
+    expect(await service.list(COMPANY, { status: 'overdue' })).toHaveLength(1);
     expect(
-      await service.list({ from: '2999-01-01', to: '2999-01-31' }),
+      await service.list(COMPANY, { from: '2999-01-01', to: '2999-01-31' }),
     ).toHaveLength(1);
   });
 
   it('resume saldo realizado e projetado em centavos', async () => {
     const service = new AccountsService();
-    const receivable = await service.create({
+    const receivable = await service.create(COMPANY, {
       ...base,
       kind: 'receivable',
       amountCents: 200_000,
     });
-    const payable = await service.create(base);
-    await service.settle(receivable.id, {
+    const payable = await service.create(COMPANY, base);
+    await service.settle(COMPANY, receivable.id, {
       amountCents: 200_000,
       recordedBy: 'maria',
     });
-    await service.settle(payable.id, { amountCents: 50_000, recordedBy: 'maria' });
+    await service.settle(COMPANY, payable.id, { amountCents: 50_000, recordedBy: 'maria' });
 
-    expect(await service.summary()).toEqual({
+    expect(await service.summary(COMPANY)).toEqual({
       receivableOpenCents: 0,
       payableOpenCents: 100_000,
       receivableSettledCents: 200_000,
@@ -125,12 +128,12 @@ describe('AccountsService', () => {
   it('valida valor positivo em centavos e data de vencimento', async () => {
     const service = new AccountsService();
     await expect(
-      service.create({ ...base, amountCents: 10.5 }),
+      service.create(COMPANY, { ...base, amountCents: 10.5 }),
     ).rejects.toThrow(
       /centavos/,
     );
     await expect(
-      service.create({ ...base, dueDate: '10/01/2999' }),
+      service.create(COMPANY, { ...base, dueDate: '10/01/2999' }),
     ).rejects.toThrow(
       /AAAA-MM-DD/,
     );
@@ -140,19 +143,19 @@ describe('AccountsService', () => {
     const service = new AccountsService();
     const ref = '2027-01-01';
     // Realizado: +R$ 1.000,00 recebidos.
-    const received = await service.create({ ...base, kind: 'receivable', amountCents: 100_000, dueDate: '2026-12-20' });
-    await service.settle(received.id, { amountCents: 100_000, recordedBy: 'maria' });
+    const received = await service.create(COMPANY, { ...base, kind: 'receivable', amountCents: 100_000, dueDate: '2026-12-20' });
+    await service.settle(COMPANY, received.id, { amountCents: 100_000, recordedBy: 'maria' });
     // Atrasada a pagar: R$ 200,00 (entra em todos os horizontes).
-    await service.create({ ...base, amountCents: 20_000, dueDate: '2026-12-28' });
+    await service.create(COMPANY, { ...base, amountCents: 20_000, dueDate: '2026-12-28' });
     // A receber em 15 dias, com baixa parcial: restam R$ 300,00.
-    const soon = await service.create({ ...base, kind: 'receivable', amountCents: 40_000, dueDate: '2027-01-16' });
-    await service.settle(soon.id, { amountCents: 10_000, recordedBy: 'maria' });
+    const soon = await service.create(COMPANY, { ...base, kind: 'receivable', amountCents: 40_000, dueDate: '2027-01-16' });
+    await service.settle(COMPANY, soon.id, { amountCents: 10_000, recordedBy: 'maria' });
     // A pagar em 45 dias: só entra a partir de 60.
-    await service.create({ ...base, amountCents: 50_000, dueDate: '2027-02-15' });
+    await service.create(COMPANY, { ...base, amountCents: 50_000, dueDate: '2027-02-15' });
     // A receber em 120 dias: fora dos três horizontes.
-    await service.create({ ...base, kind: 'receivable', amountCents: 90_000, dueDate: '2027-05-01' });
+    await service.create(COMPANY, { ...base, kind: 'receivable', amountCents: 90_000, dueDate: '2027-05-01' });
 
-    const projection = await service.cashFlow([90, 30, 60, 30], ref);
+    const projection = await service.cashFlow(COMPANY, [90, 30, 60, 30], ref);
     expect(projection.referenceDate).toBe(ref);
     expect(projection.currentBalanceCents).toBe(110_000);
     expect(projection.overduePayableCents).toBe(20_000);
@@ -168,16 +171,49 @@ describe('AccountsService', () => {
   it('rejeita horizonte inválido na projeção', async () => {
     const service = new AccountsService();
     await expect(
-      service.cashFlow([]),
+      service.cashFlow(COMPANY, []),
     ).rejects.toThrow(/days/);
     await expect(
-      service.cashFlow([0]),
+      service.cashFlow(COMPANY, [0]),
     ).rejects.toThrow(/days/);
     await expect(
-      service.cashFlow([30.5]),
+      service.cashFlow(COMPANY, [30.5]),
     ).rejects.toThrow(/days/);
     await expect(
-      service.cashFlow([30], '01/01/2027'),
+      service.cashFlow(COMPANY, [30], '01/01/2027'),
     ).rejects.toThrow(/AAAA-MM-DD/);
+  });
+  it('isola as contas por empresa: outra empresa não enxerga nem altera', async () => {
+    const service = new AccountsService();
+    const entry = await service.create(COMPANY, base);
+    expect(entry.companyId).toBe(COMPANY);
+
+    expect(await service.list(OTHER_COMPANY)).toEqual([]);
+    expect((await service.summary(OTHER_COMPANY)).payableOpenCents).toBe(0);
+    const projection = await service.cashFlow(OTHER_COMPANY);
+    expect(projection.periods[0].outflowCents).toBe(0);
+
+    // Conta de outra empresa responde como inexistente (404), sem vazar
+    // que ela existe: buscar, editar, baixar e excluir falham igual.
+    await expect(service.get(OTHER_COMPANY, entry.id)).rejects.toThrow(
+      /não encontrada/,
+    );
+    await expect(
+      service.update(OTHER_COMPANY, entry.id, { description: 'Invasão' }),
+    ).rejects.toThrow(/não encontrada/);
+    await expect(
+      service.settle(OTHER_COMPANY, entry.id, {
+        amountCents: 1,
+        recordedBy: 'invasor',
+      }),
+    ).rejects.toThrow(/não encontrada/);
+    await expect(service.remove(OTHER_COMPANY, entry.id)).rejects.toThrow(
+      /não encontrada/,
+    );
+
+    // E a conta original segue intacta para a dona.
+    const intact = await service.get(COMPANY, entry.id);
+    expect(intact.description).toBe(base.description);
+    expect(intact.settlements).toEqual([]);
   });
 });

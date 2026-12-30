@@ -20,6 +20,7 @@ function fakePool(...results: unknown[][]) {
 
 const entry: AccountEntry = {
   id: '11111111-1111-4111-8111-111111111111',
+  companyId: '33333333-3333-4333-8333-333333333333',
   kind: 'payable',
   description: 'Aluguel do ponto',
   counterparty: 'Imobiliária Exemplo',
@@ -40,6 +41,7 @@ describe('PostgresAccountsRepository', () => {
     expect(pool.queries[0].text).toContain('INSERT INTO account_entries');
     expect(pool.queries[0].params).toEqual([
       entry.id,
+      entry.companyId,
       'payable',
       'Aluguel do ponto',
       'Imobiliária Exemplo',
@@ -55,6 +57,7 @@ describe('PostgresAccountsRepository', () => {
     const pool = fakePool([
       {
         id: entry.id,
+        company_id: entry.companyId,
         kind: 'payable',
         description: entry.description,
         counterparty: entry.counterparty,
@@ -74,11 +77,12 @@ describe('PostgresAccountsRepository', () => {
       },
     ]);
     const repo = new PostgresAccountsRepository(pool as never);
-    const found = await repo.findById(entry.id);
+    const found = await repo.findById(entry.companyId, entry.id);
     expect(pool.queries[0].text).toContain('FROM account_entries');
     expect(pool.queries[1].text).toContain('FROM settlements');
     expect(pool.queries[1].params).toEqual([entry.id]);
-    expect(pool.queries[0].params).toEqual([entry.id]);
+    expect(pool.queries[0].text).toContain('company_id = $1');
+    expect(pool.queries[0].params).toEqual([entry.companyId, entry.id]);
     expect(found).toEqual({
       ...entry,
       settlements: [
@@ -94,13 +98,16 @@ describe('PostgresAccountsRepository', () => {
 
   it('retorna null quando a conta não existe', async () => {
     const repo = new PostgresAccountsRepository(fakePool() as never);
-    await expect(repo.findById(entry.id)).resolves.toBeNull();
+    await expect(
+      repo.findById(entry.companyId, entry.id),
+    ).resolves.toBeNull();
   });
 
-  it('registra baixa e atualiza updated_at da conta', async () => {
+  it('registra baixa só se a conta for da empresa e atualiza updated_at', async () => {
     const pool = fakePool();
     const repo = new PostgresAccountsRepository(pool as never);
     await repo.addSettlement(
+      entry.companyId,
       entry.id,
       {
         id: '22222222-2222-4222-8222-222222222222',
@@ -110,18 +117,44 @@ describe('PostgresAccountsRepository', () => {
       },
       '2026-12-25T13:00:01.000Z',
     );
-    expect(pool.queries[0].text).toContain('INSERT INTO settlements');
+    expect(pool.queries[0].text).toContain('UPDATE account_entries');
+    expect(pool.queries[0].text).toContain('company_id = $2');
     expect(pool.queries[0].params).toEqual([
+      entry.id,
+      entry.companyId,
+      '2026-12-25T13:00:01.000Z',
+    ]);
+    expect(pool.queries[1].text).toContain('INSERT INTO settlements');
+    expect(pool.queries[1].params).toEqual([
       '22222222-2222-4222-8222-222222222222',
       entry.id,
       50_000,
       '2026-12-25T13:00:00.000Z',
       'maria',
     ]);
-    expect(pool.queries[1].text).toContain('UPDATE account_entries');
-    expect(pool.queries[1].params).toEqual([
+  });
+  it('não registra baixa em conta de outra empresa', async () => {
+    const queries: string[] = [];
+    const pool = {
+      query: (text: string) => {
+        queries.push(text);
+        return Promise.resolve({ rows: [], rowCount: 0 });
+      },
+    };
+    const repo = new PostgresAccountsRepository(pool as never);
+    const recorded = await repo.addSettlement(
+      entry.companyId,
       entry.id,
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        amountCents: 50_000,
+        paidAt: '2026-12-25T13:00:00.000Z',
+        recordedBy: 'maria',
+      },
       '2026-12-25T13:00:01.000Z',
-    ]);
+    );
+    expect(recorded).toBe(false);
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).not.toContain('INSERT INTO settlements');
   });
 });
