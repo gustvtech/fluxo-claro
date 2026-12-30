@@ -77,6 +77,9 @@ function requireDate(value: unknown, field: string): string {
  * A persistência fica atrás de `AccountsRepository`: PostgreSQL quando há
  * `DATABASE_URL`, memória caso contrário (dev/testes). Valores sempre em
  * centavos (inteiro), nunca ponto flutuante.
+ *
+ * Todo método recebe `companyId` (empresa do token JWT): conta de outra
+ * empresa responde como inexistente (404), nunca vaza para o vizinho.
  */
 @Injectable()
 export class AccountsService {
@@ -85,13 +88,17 @@ export class AccountsService {
     private readonly repository: AccountsRepository = new InMemoryAccountsRepository(),
   ) {}
 
-  async create(input: CreateEntryInput): Promise<AccountEntryView> {
+  async create(
+    companyId: string,
+    input: CreateEntryInput,
+  ): Promise<AccountEntryView> {
     if (input.kind !== 'payable' && input.kind !== 'receivable') {
       throw new BadRequestException('kind deve ser "payable" ou "receivable"');
     }
     const now = new Date().toISOString();
     const entry: AccountEntry = {
       id: randomUUID(),
+      companyId,
       kind: input.kind,
       description: requireText(input.description, 'description'),
       counterparty: requireText(input.counterparty, 'counterparty'),
@@ -106,10 +113,13 @@ export class AccountsService {
     return this.view(entry);
   }
 
-  async list(filters: ListFilters = {}): Promise<AccountEntryView[]> {
+  async list(
+    companyId: string,
+    filters: ListFilters = {},
+  ): Promise<AccountEntryView[]> {
     if (filters.from !== undefined) requireDate(filters.from, 'from');
     if (filters.to !== undefined) requireDate(filters.to, 'to');
-    return (await this.repository.listAll())
+    return (await this.repository.listByCompany(companyId))
       .map((entry) => this.view(entry))
       .filter(
         (entry) =>
@@ -121,15 +131,16 @@ export class AccountsService {
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }
 
-  async get(id: string): Promise<AccountEntryView> {
-    return this.view(await this.find(id));
+  async get(companyId: string, id: string): Promise<AccountEntryView> {
+    return this.view(await this.find(companyId, id));
   }
 
   async update(
+    companyId: string,
     id: string,
     input: UpdateEntryInput,
   ): Promise<AccountEntryView> {
-    const entry = await this.find(id);
+    const entry = await this.find(companyId, id);
     if (input.description !== undefined) {
       entry.description = requireText(input.description, 'description');
     }
@@ -156,22 +167,23 @@ export class AccountsService {
     return this.view(entry);
   }
 
-  async remove(id: string): Promise<void> {
-    const entry = await this.find(id);
+  async remove(companyId: string, id: string): Promise<void> {
+    const entry = await this.find(companyId, id);
     if (entry.settlements.length > 0) {
       throw new ConflictException(
         'conta com baixa registrada não pode ser excluída (histórico auditável)',
       );
     }
-    await this.repository.delete(id);
+    await this.repository.delete(companyId, id);
   }
 
   /** Registra uma baixa total ou parcial, com data, valor e quem registrou. */
   async settle(
+    companyId: string,
     id: string,
     input: SettleInput,
   ): Promise<AccountEntryView> {
-    const entry = await this.find(id);
+    const entry = await this.find(companyId, id);
     const amount = requirePositiveCents(input.amountCents, 'amountCents');
     const remaining = entry.amountCents - this.paidCents(entry);
     if (remaining <= 0) {
@@ -196,14 +208,22 @@ export class AccountsService {
       recordedBy: requireText(input.recordedBy, 'recordedBy'),
     };
     const updatedAt = new Date().toISOString();
-    await this.repository.addSettlement(id, settlement, updatedAt);
+    const recorded = await this.repository.addSettlement(
+      companyId,
+      id,
+      settlement,
+      updatedAt,
+    );
+    if (!recorded) {
+      throw new NotFoundException(`conta ${id} não encontrada`);
+    }
     entry.settlements.push(settlement);
     entry.updatedAt = updatedAt;
     return this.view(entry);
   }
 
-  async summary(): Promise<AccountsSummary> {
-    return this.summarize(await this.repository.listAll());
+  async summary(companyId: string): Promise<AccountsSummary> {
+    return this.summarize(await this.repository.listByCompany(companyId));
   }
 
   private summarize(entries: AccountEntry[]): AccountsSummary {
@@ -239,6 +259,7 @@ export class AccountsService {
    * afetam o caixa imediato. Baixas parciais contam só pelo saldo restante.
    */
   async cashFlow(
+    companyId: string,
     days: number[] = [30, 60, 90],
     referenceDate: string = new Date().toISOString().slice(0, 10),
   ): Promise<CashFlowProjection> {
@@ -252,7 +273,7 @@ export class AccountsService {
       );
     }
     const horizons = [...new Set(days)].sort((a, b) => a - b);
-    const entries = await this.repository.listAll();
+    const entries = await this.repository.listByCompany(companyId);
     const views = entries.map((entry) => this.view(entry));
     const currentBalanceCents = this.summarize(entries).netSettledCents;
     const overdueEntries = views
@@ -292,8 +313,11 @@ export class AccountsService {
     };
   }
 
-  private async find(id: string): Promise<AccountEntry> {
-    const entry = await this.repository.findById(id);
+  private async find(
+    companyId: string,
+    id: string,
+  ): Promise<AccountEntry> {
+    const entry = await this.repository.findById(companyId, id);
     if (!entry) {
       throw new NotFoundException(`conta ${id} não encontrada`);
     }

@@ -114,6 +114,14 @@ export function verifyAccessToken(
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   const [header, body, signature] = parts;
+  try {
+    const parsedHeader = JSON.parse(
+      Buffer.from(header, 'base64url').toString('utf8'),
+    ) as { alg?: unknown };
+    if (parsedHeader.alg !== 'HS256') return null;
+  } catch {
+    return null;
+  }
   const expected = createHmac('sha256', secret)
     .update(`${header}.${body}`)
     .digest();
@@ -126,6 +134,15 @@ export function verifyAccessToken(
       Buffer.from(body, 'base64url').toString('utf8'),
     ) as AccessTokenPayload;
     if (typeof payload.exp !== 'number' || payload.exp <= nowSeconds) {
+      return null;
+    }
+    if (
+      typeof payload.sub !== 'string' ||
+      payload.sub === '' ||
+      typeof payload.companyId !== 'string' ||
+      payload.companyId === '' ||
+      payload.role !== 'owner'
+    ) {
       return null;
     }
     return payload;

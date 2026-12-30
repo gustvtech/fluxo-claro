@@ -27,7 +27,7 @@ Aplicação web multi-tenant: cada empresa enxerga apenas os próprios dados. Fr
 Implementado (migration `0001_account_entries`, aplicada na subida da API
 quando há `DATABASE_URL`, registrada em `schema_migrations`):
 
-- **account_entries**: id (UUID), kind (`payable` | `receivable`), description, counterparty, category, amount_cents (BIGINT > 0), due_date, created_at, updated_at; índices por `due_date` e `(kind, due_date)`
+- **account_entries**: id (UUID), company_id (FK para `companies`, migration `0004`; linhas anteriores à autenticação ficam órfãs e inacessíveis), kind (`payable` | `receivable`), description, counterparty, category, amount_cents (BIGINT > 0), due_date, created_at, updated_at; índices por `due_date`, `(kind, due_date)` e `(company_id, due_date)`
 - **settlements**: id (UUID), entry_id (FK `ON DELETE RESTRICT`), amount_cents (BIGINT > 0), paid_at, recorded_by, created_at — cada baixa é um evento, nunca um campo sobrescrito
 
 A persistência fica atrás da interface `AccountsRepository`
@@ -50,11 +50,14 @@ caracteres, sem valor embutido no código), e um refresh token opaco de
 `POST /api/auth/refresh` rotaciona o refresh token — o apresentado é
 revogado e um novo é emitido; apresentar um já revogado é tratado como
 reuso/roubo e revoga todas as sessões do usuário. `POST /api/auth/logout`
-revoga a sessão. O filtro de `company_id` nas contas entra na próxima
-etapa.
+revoga a sessão. As rotas de contas são protegidas pelo `JwtAuthGuard`
+(Bearer token válido, senão 401; sem `JWT_SECRET`, 503) e toda consulta
+filtra por `company_id` vindo do token: conta de outra empresa responde
+404, como se não existisse, e a baixa registra o usuário do token. Falta
+ligar `category_id` e a tela de login no frontend.
 
 Planejado para as próximas fases:
-- **entries** (lançamentos): id, company_id, category_id, kind (`payable` | `receivable`), description, counterparty, amount_cents, due_date, paid_at (nulo = em aberto), created_at
+- **account_entries.category_id**: ligar cada conta a uma categoria da empresa (hoje `category` é texto livre)
 - **import_batches**: id, company_id, filename, rows_total, rows_imported, created_at
 
 Decisões:

@@ -13,6 +13,7 @@ interface SettlementRow {
 
 interface EntryRow {
   id: string;
+  company_id: string;
   kind: EntryKind;
   description: string;
   counterparty: string;
@@ -24,8 +25,9 @@ interface EntryRow {
 }
 
 const SELECT_ENTRIES = `
-  SELECT id, kind, description, counterparty, category, amount_cents,
-         to_char(due_date, 'YYYY-MM-DD') AS due_date, created_at, updated_at
+  SELECT id, company_id, kind, description, counterparty, category,
+         amount_cents, to_char(due_date, 'YYYY-MM-DD') AS due_date,
+         created_at, updated_at
     FROM account_entries
 `;
 
@@ -38,6 +40,7 @@ function toIso(value: Date | string): string {
 function toEntry(row: EntryRow, settlements: Settlement[]): AccountEntry {
   return {
     id: row.id,
+    companyId: row.company_id,
     kind: row.kind,
     description: row.description,
     counterparty: row.counterparty,
@@ -57,11 +60,12 @@ export class PostgresAccountsRepository implements AccountsRepository {
   async insert(entry: AccountEntry): Promise<void> {
     await this.pool.query(
       `INSERT INTO account_entries
-         (id, kind, description, counterparty, category, amount_cents,
-          due_date, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+         (id, company_id, kind, description, counterparty, category,
+          amount_cents, due_date, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
         entry.id,
+        entry.companyId,
         entry.kind,
         entry.description,
         entry.counterparty,
@@ -74,13 +78,19 @@ export class PostgresAccountsRepository implements AccountsRepository {
     );
   }
 
-  async findById(id: string): Promise<AccountEntry | null> {
-    const entries = await this.fetchEntries('WHERE id = $1', [id]);
+  async findById(
+    companyId: string,
+    id: string,
+  ): Promise<AccountEntry | null> {
+    const entries = await this.fetchEntries(
+      'WHERE company_id = $1 AND id = $2',
+      [companyId, id],
+    );
     return entries[0] ?? null;
   }
 
-  async listAll(): Promise<AccountEntry[]> {
-    return this.fetchEntries('', []);
+  async listByCompany(companyId: string): Promise<AccountEntry[]> {
+    return this.fetchEntries('WHERE company_id = $1', [companyId]);
   }
 
   /** Contas + baixas em duas consultas parametrizadas, agrupadas em memória. */
@@ -118,11 +128,12 @@ export class PostgresAccountsRepository implements AccountsRepository {
   async update(entry: AccountEntry): Promise<void> {
     await this.pool.query(
       `UPDATE account_entries
-          SET description = $2, counterparty = $3, category = $4,
-              amount_cents = $5, due_date = $6, updated_at = $7
-        WHERE id = $1`,
+          SET description = $3, counterparty = $4, category = $5,
+              amount_cents = $6, due_date = $7, updated_at = $8
+        WHERE id = $1 AND company_id = $2`,
       [
         entry.id,
+        entry.companyId,
         entry.description,
         entry.counterparty,
         entry.category,
@@ -133,15 +144,27 @@ export class PostgresAccountsRepository implements AccountsRepository {
     );
   }
 
-  async delete(id: string): Promise<void> {
-    await this.pool.query('DELETE FROM account_entries WHERE id = $1', [id]);
+  async delete(companyId: string, id: string): Promise<void> {
+    await this.pool.query(
+      'DELETE FROM account_entries WHERE id = $1 AND company_id = $2',
+      [id, companyId],
+    );
   }
 
   async addSettlement(
+    companyId: string,
     entryId: string,
     settlement: Settlement,
     updatedAt: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
+    // Primeiro confirma o dono atualizando a conta: se ela não é da
+    // empresa, nenhuma baixa é registrada.
+    const updated = await this.pool.query(
+      `UPDATE account_entries SET updated_at = $3
+        WHERE id = $1 AND company_id = $2`,
+      [entryId, companyId, updatedAt],
+    );
+    if (updated.rowCount === 0) return false;
     await this.pool.query(
       `INSERT INTO settlements (id, entry_id, amount_cents, paid_at, recorded_by)
        VALUES ($1, $2, $3, $4, $5)`,
@@ -153,9 +176,6 @@ export class PostgresAccountsRepository implements AccountsRepository {
         settlement.recordedBy,
       ],
     );
-    await this.pool.query(
-      'UPDATE account_entries SET updated_at = $2 WHERE id = $1',
-      [entryId, updatedAt],
-    );
+    return true;
   }
 }

@@ -10,6 +10,8 @@ export interface Settlement {
 
 export interface AccountEntry {
   id: string;
+  /** Empresa dona da conta (tenant), vinda do token — nunca do corpo. */
+  companyId: string;
   kind: EntryKind;
   description: string;
   counterparty: string;
@@ -41,6 +43,10 @@ export type UpdateEntryInput = Partial<Omit<CreateEntryInput, 'kind'>>;
 export interface SettleInput {
   amountCents: number;
   paidAt?: string;
+  /**
+   * Quem registrou a baixa. Na API é preenchido a partir do usuário do
+   * token; um valor enviado no corpo da requisição é ignorado.
+   */
   recordedBy: string;
 }
 

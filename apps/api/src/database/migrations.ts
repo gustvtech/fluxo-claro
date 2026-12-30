@@ -47,7 +47,7 @@ export const MIGRATIONS: Migration[] = [
     // Multi-tenant: empresa (tenant), usuários com papel e categorias por
     // empresa. O e-mail é único sem diferenciar maiúsculas; categorias não
     // se repetem dentro da empresa para o mesmo tipo. As contas ganham
-    // company_id/category_id junto da proteção das rotas (próxima etapa).
+    // company_id na migration 0004; category_id fica para a etapa seguinte.
     id: '0002_companies_users_categories',
     sql: `
       CREATE TABLE companies (
@@ -94,6 +94,22 @@ export const MIGRATIONS: Migration[] = [
         created_at TIMESTAMPTZ NOT NULL
       );
       CREATE INDEX refresh_tokens_user_id_idx ON refresh_tokens (user_id);
+    `,
+  },
+  {
+    // Dono das contas: cada conta pertence a uma empresa (tenant) e toda
+    // consulta filtra por company_id vindo do token. A coluna nasce
+    // anulável porque linhas criadas antes da autenticação não têm dono;
+    // elas ficam órfãs e inacessíveis (nenhuma empresa as enxerga), em vez
+    // de serem atribuídas a uma empresa qualquer. Contas novas sempre
+    // gravam company_id.
+    id: '0004_account_entries_company',
+    sql: `
+      ALTER TABLE account_entries
+        ADD COLUMN company_id UUID
+          REFERENCES companies (id) ON DELETE CASCADE;
+      CREATE INDEX account_entries_company_due_date_idx
+        ON account_entries (company_id, due_date);
     `,
   },
 ];
