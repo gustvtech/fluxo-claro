@@ -13,6 +13,7 @@ export function App() {
   const [projection, setProjection] = useState<CashFlowProjection | null>(
     null,
   );
+  const [needsLogin, setNeedsLogin] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -27,8 +28,14 @@ export function App() {
       .then((data) => {
         if (!cancelled) setProjection(data);
       })
-      .catch(() => {
-        if (!cancelled) setProjection(null);
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setProjection(null);
+        // As rotas de contas exigem login (401); a tela de login é a
+        // próxima etapa, então por enquanto só avisamos.
+        setNeedsLogin(
+          error instanceof Error && error.message.includes('401'),
+        );
       });
     return () => {
       cancelled = true;
@@ -49,9 +56,20 @@ export function App() {
         <h2>Fluxo de caixa</h2>
         {projection === null ? (
           <p className="hint">
-            Sem dados da API no momento. Suba a API com{' '}
-            <code>docker compose up</code> ou <code>npm run dev:api</code> e
-            recarregue a página.
+            {needsLogin ? (
+              <>
+                As contas agora são protegidas por login: cada empresa só
+                enxerga os próprios dados. A tela de login está a caminho;
+                por enquanto, use a API com o token de{' '}
+                <code>POST /api/auth/login</code>.
+              </>
+            ) : (
+              <>
+                Sem dados da API no momento. Suba a API com{' '}
+                <code>docker compose up</code> ou{' '}
+                <code>npm run dev:api</code> e recarregue a página.
+              </>
+            )}
           </p>
         ) : (
           <>
@@ -137,8 +155,7 @@ export function App() {
       <section className="card">
         <h2>Em construção</h2>
         <ul>
-          <li>Persistência em PostgreSQL (modelo de dados e migrations)</li>
-          <li>Autenticação e controle de acesso por empresa</li>
+          <li>Tela de login e contas ligadas às categorias da empresa</li>
           <li>Alertas de vencimento e importação via CSV</li>
         </ul>
       </section>
